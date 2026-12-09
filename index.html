@@ -1,0 +1,2216 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ERP Cutover &amp; Deployment Checklist Dashboard</title>
+
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Chart.js via CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+
+  <!-- Thai Google Fonts: Prompt & Noto Sans Thai -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&family=Prompt:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Prompt"', '"Noto Sans Thai"', 'sans-serif'],
+          },
+          colors: {
+            navy: {
+              950: '#081120',
+              900: '#0f172a',
+              800: '#1e293b',
+              700: '#334155',
+            },
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    body {
+      font-family: 'Prompt', 'Noto Sans Thai', sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+    }
+
+    /* Custom subtle range slider styling */
+    input[type='range'].progress-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 7px;
+      border-radius: 9999px;
+      background: #e2e8f0;
+      outline: none;
+    }
+
+    input[type='range'].progress-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #0f172a;
+      border: 2px solid #ffffff;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.35);
+      cursor: pointer;
+      transition: transform 0.15s ease, background-color 0.15s ease;
+    }
+
+    input[type='range'].progress-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.12);
+      background: #1d4ed8;
+    }
+
+    input[type='range'].progress-slider::-moz-range-thumb {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #0f172a;
+      border: 2px solid #ffffff;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.35);
+      cursor: pointer;
+    }
+
+    /* Custom scrollbar for table responsiveness */
+    .table-scroll::-webkit-scrollbar {
+      height: 8px;
+      width: 8px;
+    }
+    .table-scroll::-webkit-scrollbar-track {
+      background: #f1f5f9;
+      border-radius: 9999px;
+    }
+    .table-scroll::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    .table-scroll::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-slate-100 text-slate-900">
+  <!-- Top Navigation & Action Header -->
+  <header class="bg-slate-900 text-white border-b border-slate-800 sticky top-0 z-30 shadow-sm">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <!-- Title & Context -->
+        <div class="space-y-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-500/20 text-blue-300 border border-blue-400/30">
+              <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+              ERP Cutover &amp; Deployment
+            </span>
+            <span
+              id="sync-status-badge"
+              class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700"
+            >
+              <span id="sync-status-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+              <span id="sync-status-text">Offline / Local Mode</span>
+            </span>
+            <span id="last-saved-label" class="text-xs text-slate-400">
+              บันทึกอัตโนมัติในเบราว์เซอร์
+            </span>
+          </div>
+          <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-white">
+            แดชบอร์ดติดตามสถานะงาน Checklist (11 รายการ)
+          </h1>
+          <p class="text-xs sm:text-sm text-slate-300">
+            ตรวจสอบความพร้อมระบบ Feed, MDM, SAP Master Data, Data Conversion, Batch Jobs และ Program Update
+          </p>
+        </div>
+
+        <!-- Action Buttons: Sync / API Settings / Auto-Refresh / Export / Import / Reset -->
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            id="btn-open-api-modal"
+            type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium bg-emerald-600 hover:bg-emerald-500 text-white border border-emerald-400/30 shadow-xs transition cursor-pointer"
+            title="ตั้งค่าการเชื่อมต่อ Google Sheets API และคัดลอกโค้ด Apps Script"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
+            </svg>
+            Sync / API Settings
+          </button>
+
+          <button
+            id="btn-sync-now"
+            type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium bg-sky-600 hover:bg-sky-500 text-white border border-sky-400/30 transition cursor-pointer"
+            title="ดึงข้อมูลล่าสุดจาก Google Sheets ทันที"
+          >
+            <svg id="sync-now-icon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+            Sync Now
+          </button>
+
+          <label
+            class="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition cursor-pointer select-none"
+            title="เปิด/ปิดการดึงข้อมูลอัตโนมัติทุก 30 วินาที"
+          >
+            <input
+              id="toggle-auto-refresh"
+              type="checkbox"
+              class="w-3.5 h-3.5 rounded accent-emerald-500 cursor-pointer"
+            />
+            <span>Auto-Sync (30s)</span>
+          </label>
+
+          <button
+            id="btn-export-json"
+            type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 transition cursor-pointer"
+            title="ส่งออกข้อมูลทั้งหมดเป็นไฟล์ JSON"
+          >
+            <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V4" />
+            </svg>
+            Export JSON
+          </button>
+
+          <button
+            id="btn-export-csv"
+            type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 transition cursor-pointer"
+            title="ส่งออกตารางเป็นไฟล์ CSV สำหรับเปิดใน Excel/Sheets"
+          >
+            <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
+            Export CSV
+          </button>
+
+          <label
+            for="import-file-input"
+            class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium bg-blue-600 hover:bg-blue-500 text-white border border-blue-500/40 transition cursor-pointer"
+            title="นำเข้าข้อมูลจากไฟล์ JSON หรือ CSV"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M17 8l-5-5m0 0L7 8m5-5v12" />
+            </svg>
+            Import
+          </label>
+          <input id="import-file-input" type="file" accept=".json,.csv,application/json,text/csv" class="hidden" />
+
+          <button
+            id="btn-reset-data"
+            type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium bg-rose-950/70 hover:bg-rose-900 text-rose-200 border border-rose-800/70 transition cursor-pointer"
+            title="รีเซ็ตสถานะและเปอร์เซ็นต์กลับเป็นค่าเริ่มต้น"
+          >
+            <svg class="w-4 h-4 text-rose-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+            รีเซ็ตค่าเริ่มต้น
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+    <!-- Toast / Notification Banner -->
+    <div
+      id="toast-banner"
+      class="hidden items-center justify-between gap-3 px-4 py-3 rounded-xl border text-sm font-medium shadow-sm transition-all"
+      role="status"
+    >
+      <div class="flex items-center gap-2.5">
+        <span id="toast-icon" class="w-2.5 h-2.5 rounded-full bg-blue-600"></span>
+        <span id="toast-message"></span>
+      </div>
+      <button
+        id="toast-close"
+        type="button"
+        class="text-xs opacity-70 hover:opacity-100 px-2 py-1 rounded-md cursor-pointer"
+        aria-label="ปิดข้อความแจ้งเตือน"
+      >
+        ปิด
+      </button>
+    </div>
+
+    <!-- Critical Cutover Notes Callout -->
+    <section aria-label="ข้อควรระวังสำคัญในการ Cutover" class="bg-amber-50 border border-amber-200 rounded-2xl p-4 sm:p-5 shadow-xs">
+      <div class="flex items-start gap-3">
+        <div class="mt-0.5 shrink-0 w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center border border-amber-200">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+          </svg>
+        </div>
+        <div class="space-y-1.5 text-xs sm:text-sm text-amber-950">
+          <h2 class="font-semibold text-amber-900">ข้อควรระวังและเงื่อนไขสำคัญของรอบ Cutover นี้</h2>
+          <ul class="list-disc pl-5 space-y-1 text-amber-900/90">
+            <li>
+              <strong>Program Update (#9):</strong> อัปเดตโปรแกรมให้ครบ <strong>ยกเว้น</strong> <code class="px-1.5 py-0.5 rounded bg-amber-100 font-mono text-xs text-amber-950">fmglintg100</code>, <code class="px-1.5 py-0.5 rounded bg-amber-100 font-mono text-xs text-amber-950">fmglintg200</code>, <code class="px-1.5 py-0.5 rounded bg-amber-100 font-mono text-xs text-amber-950">fmglintg400</code> ในโฟลเดอร์ <code class="px-1.5 py-0.5 rounded bg-amber-100 font-mono text-xs text-amber-950">\interface</code> ยังไม่ต้องอัปเดต รอปิดบัญชีให้เรียบร้อยก่อน
+            </li>
+            <li>
+              <strong>Data Conversion (#3, #4, #11):</strong> Convert master และ transaction ของ <code class="px-1.5 py-0.5 rounded bg-amber-100 font-mono text-xs text-amber-950">agroprd</code>, <code class="px-1.5 py-0.5 rounded bg-amber-100 font-mono text-xs text-amber-950">dbprd</code> ก่อน, ตรวจสอบช่วงเวลาของ standard convert vendor/customer และขอตาราง mapping <code class="px-1.5 py-0.5 rounded bg-amber-100 font-mono text-xs text-amber-950">customer_code</code> &amp; <code class="px-1.5 py-0.5 rounded bg-amber-100 font-mono text-xs text-amber-950">saleman code</code> เพื่ออัปเดต saleman
+            </li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 1. KPI Summary Cards -->
+    <section aria-label="สรุปตัวชี้วัดความคืบหน้า" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+      <!-- Overall Completion % -->
+      <div class="bg-slate-900 text-white rounded-2xl p-4 shadow-xs border border-slate-800 sm:col-span-2 lg:col-span-1 flex flex-col justify-between">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-slate-300">ความสำเร็จรวม</span>
+          <span class="text-xs px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-300 font-semibold">Overall</span>
+        </div>
+        <div class="my-2 flex items-baseline gap-2">
+          <span id="kpi-overall-pct" class="text-3xl font-bold tracking-tight text-white">0%</span>
+        </div>
+        <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+          <div id="kpi-overall-bar" class="h-full bg-gradient-to-r from-sky-400 to-emerald-400 rounded-full transition-all duration-300" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <!-- Total Tasks -->
+      <div class="bg-white rounded-2xl p-4 shadow-xs border border-slate-200 flex flex-col justify-between">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-slate-500">งานทั้งหมด</span>
+          <span class="w-7 h-7 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center text-xs font-bold">#</span>
+        </div>
+        <div class="my-2">
+          <span id="kpi-total" class="text-3xl font-bold text-slate-900">11</span>
+          <span class="text-xs text-slate-500 ml-1">รายการ</span>
+        </div>
+        <p class="text-xs text-slate-400">ERP Cutover Tasks</p>
+      </div>
+
+      <!-- Completed -->
+      <div class="bg-white rounded-2xl p-4 shadow-xs border border-slate-200 flex flex-col justify-between">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-emerald-700">เสร็จสมบูรณ์</span>
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+        </div>
+        <div class="my-2">
+          <span id="kpi-completed" class="text-3xl font-bold text-emerald-600">0</span>
+          <span class="text-xs text-slate-500 ml-1">รายการ</span>
+        </div>
+        <p class="text-xs text-slate-400">Completed</p>
+      </div>
+
+      <!-- In Progress -->
+      <div class="bg-white rounded-2xl p-4 shadow-xs border border-slate-200 flex flex-col justify-between">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-blue-700">กำลังดำเนินการ</span>
+          <span class="w-2.5 h-2.5 rounded-full bg-blue-500"></span>
+        </div>
+        <div class="my-2">
+          <span id="kpi-in-progress" class="text-3xl font-bold text-blue-600">0</span>
+          <span class="text-xs text-slate-500 ml-1">รายการ</span>
+        </div>
+        <p class="text-xs text-slate-400">In Progress</p>
+      </div>
+
+      <!-- Pending / Blocked -->
+      <div class="bg-white rounded-2xl p-4 shadow-xs border border-slate-200 flex flex-col justify-between">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-amber-700">รอ / ติดขัด</span>
+          <span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
+        </div>
+        <div class="my-2">
+          <span id="kpi-pending" class="text-3xl font-bold text-amber-600">0</span>
+          <span class="text-xs text-slate-500 ml-1">รายการ</span>
+        </div>
+        <p class="text-xs text-slate-400">Pending / Blocked</p>
+      </div>
+
+      <!-- Not Started -->
+      <div class="bg-white rounded-2xl p-4 shadow-xs border border-slate-200 flex flex-col justify-between">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-slate-600">ยังไม่เริ่ม</span>
+          <span class="w-2.5 h-2.5 rounded-full bg-slate-400"></span>
+        </div>
+        <div class="my-2">
+          <span id="kpi-not-started" class="text-3xl font-bold text-slate-700">11</span>
+          <span class="text-xs text-slate-500 ml-1">รายการ</span>
+        </div>
+        <p class="text-xs text-slate-400">Not Started</p>
+      </div>
+    </section>
+
+    <!-- 2. Interactive Charts Section -->
+    <section aria-label="กราฟสรุปสถานะและความคืบหน้า" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <!-- Doughnut Chart: Task Status Distribution -->
+      <div class="lg:col-span-5 bg-white rounded-2xl p-5 shadow-xs border border-slate-200 flex flex-col">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h2 class="text-base font-semibold text-slate-900">สัดส่วนสถานะงาน (Status Distribution)</h2>
+            <p class="text-xs text-slate-500">จำนวนงานแยกตามสถานะปัจจุบัน</p>
+          </div>
+          <span class="text-xs font-medium px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600">11 Tasks</span>
+        </div>
+        <div class="relative flex-1 min-h-[250px] flex items-center justify-center">
+          <canvas id="statusDoughnutChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Bar Chart: Completion % by Module/Category -->
+      <div class="lg:col-span-7 bg-white rounded-2xl p-5 shadow-xs border border-slate-200 flex flex-col">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h2 class="text-base font-semibold text-slate-900">% ความสำเร็จแยกตามหมวดหมู่ (Completion % by Module)</h2>
+            <p class="text-xs text-slate-500">ค่าเฉลี่ย % ความคืบหน้าของแต่ละหมวดงาน</p>
+          </div>
+          <span class="text-xs font-medium px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700">0% - 100%</span>
+        </div>
+        <div class="relative flex-1 min-h-[250px] flex items-center justify-center">
+          <canvas id="moduleBarChart"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3 & 4. Filter Bar & Interactive Checklist Status Table -->
+    <section aria-label="ตารางอัปเดตสถานะ Checklist" class="bg-white rounded-2xl shadow-xs border border-slate-200 overflow-hidden">
+      <!-- Filter & Search Controls -->
+      <div class="p-4 sm:p-5 border-b border-slate-200 bg-slate-50/70 space-y-4">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+          <div>
+            <h2 class="text-base sm:text-lg font-semibold text-slate-900">
+              ตาราง Checklist Status &amp; อัปเดตความคืบหน้า
+            </h2>
+            <p class="text-xs sm:text-sm text-slate-500">
+              ทีมงานสามารถเปลี่ยนสถานะ ปรับ % ความคืบหน้า แก้ไขผู้รับผิดชอบ และบันทึกหมายเหตุได้ทันที
+            </p>
+          </div>
+          <div class="flex items-center gap-2 text-xs text-slate-600">
+            <span>แสดงผล:</span>
+            <span id="visible-count-badge" class="px-2.5 py-1 rounded-full bg-slate-900 text-white font-semibold">
+              11 / 11 งาน
+            </span>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <!-- Search Input -->
+          <div class="lg:col-span-2 relative">
+            <svg
+              class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              viewBox="0 0 24 24"
+            >
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 104.5 4.5a7.5 7.5 0 0012.15 12.15z" />
+            </svg>
+            <input
+              id="search-input"
+              type="text"
+              placeholder="ค้นหารายการงาน, ชื่อโปรแกรม, ผู้รับผิดชอบ หรือหมายเหตุ..."
+              class="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+            />
+          </div>
+
+          <!-- Module Filter -->
+          <div>
+            <label for="filter-module" class="sr-only">กรองตามหมวดหมู่</label>
+            <select
+              id="filter-module"
+              class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 cursor-pointer"
+            >
+              <option value="ALL">ทุกหมวดหมู่ (All Modules)</option>
+              <option value="Database & Schema">Database &amp; Schema</option>
+              <option value="SAP & Master Data">SAP &amp; Master Data</option>
+              <option value="Data Conversion">Data Conversion</option>
+              <option value="Batch & Reconcile Jobs">Batch &amp; Reconcile Jobs</option>
+              <option value="Consumer & Integration">Consumer &amp; Integration</option>
+              <option value="Program & Menu Update">Program &amp; Menu Update</option>
+            </select>
+          </div>
+
+          <!-- Status Filter -->
+          <div>
+            <label for="filter-status" class="sr-only">กรองตามสถานะ</label>
+            <select
+              id="filter-status"
+              class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 cursor-pointer"
+            >
+              <option value="ALL">ทุกสถานะ (All Statuses)</option>
+              <option value="Completed">Completed (เสร็จสมบูรณ์)</option>
+              <option value="In Progress">In Progress (กำลังดำเนินการ)</option>
+              <option value="Pending / Blocked">Pending / Blocked (รอ / ติดขัด)</option>
+              <option value="Not Started">Not Started (ยังไม่เริ่ม)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- Responsive Table Container -->
+      <div class="table-scroll overflow-x-auto">
+        <table class="min-w-full divide-y divide-slate-200 text-left">
+          <thead class="bg-slate-900 text-slate-200 text-xs uppercase tracking-wider">
+            <tr>
+              <th scope="col" class="py-3.5 px-4 font-semibold w-14 text-center">#</th>
+              <th scope="col" class="py-3.5 px-4 font-semibold min-w-[260px]">รายการตรวจสอบ (Task)</th>
+              <th scope="col" class="py-3.5 px-4 font-semibold min-w-[160px]">หมวดหมู่ (Module)</th>
+              <th scope="col" class="py-3.5 px-4 font-semibold min-w-[170px]">สถานะ (Status)</th>
+              <th scope="col" class="py-3.5 px-4 font-semibold min-w-[185px]">% ความคืบหน้า</th>
+              <th scope="col" class="py-3.5 px-4 font-semibold min-w-[140px]">ผู้รับผิดชอบ (Owner)</th>
+              <th scope="col" class="py-3.5 px-4 font-semibold min-w-[140px]">เป้าหมาย (Target Date)</th>
+              <th scope="col" class="py-3.5 px-4 font-semibold min-w-[220px]">หมายเหตุ / บันทึก (Remarks)</th>
+            </tr>
+          </thead>
+          <tbody id="checklist-tbody" class="divide-y divide-slate-200 bg-white text-sm">
+            <!-- Rows rendered dynamically by JavaScript -->
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Empty Filter State -->
+      <div id="empty-state" class="hidden py-12 px-4 text-center">
+        <p class="text-slate-600 font-medium">ไม่พบรายการงานที่ตรงกับเงื่อนไขการค้นหาหรือตัวกรอง</p>
+        <button
+          id="btn-clear-filters"
+          type="button"
+          class="mt-3 inline-flex items-center px-4 py-2 rounded-xl text-xs font-medium bg-slate-900 text-white hover:bg-slate-800 transition cursor-pointer"
+        >
+          ล้างตัวกรองทั้งหมด
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="bg-white border-t border-slate-200 py-4 mt-8">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+      <span>ERP Cutover &amp; Deployment Checklist Dashboard • รองรับการซิงก์แบบ Real-time ผ่าน Google Sheets API</span>
+      <span>หากยังไม่เชื่อมต่อ API ระบบจะจัดเก็บข้อมูลในเบราว์เซอร์อัตโนมัติ</span>
+    </div>
+  </footer>
+
+  <!-- Google Apps Script Sync & API Settings Modal -->
+  <div
+    id="api-settings-modal"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/65 backdrop-blur-xs p-4 overflow-y-auto"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="api-modal-title"
+  >
+    <div class="bg-white rounded-2xl max-w-3xl w-full p-5 sm:p-6 shadow-2xl border border-slate-200 space-y-5 my-8 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-start justify-between gap-4 border-b border-slate-200 pb-4">
+        <div class="flex items-start gap-3">
+          <div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
+            </svg>
+          </div>
+          <div>
+            <h3 id="api-modal-title" class="text-lg font-bold text-slate-900">
+              เชื่อมต่อ Google Sheets (Google Apps Script Web App API)
+            </h3>
+            <p class="text-xs sm:text-sm text-slate-600 mt-0.5">
+              ตั้งค่า Web App URL เพื่อให้ทีมงานทุกคนอัปเดตสถานะและเห็นข้อมูลตรงกันแบบ Real-time
+            </p>
+          </div>
+        </div>
+        <button
+          id="close-api-modal-btn"
+          type="button"
+          class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer"
+          aria-label="ปิดหน้าต่างตั้งค่า API"
+        >
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Step 1: Web App URL Input & Actions -->
+      <div class="space-y-3">
+        <label for="api-url-input" class="block text-sm font-semibold text-slate-800">
+          1. วางลิงก์ Google Apps Script Web App URL (<code class="text-xs font-mono bg-slate-100 px-1.5 py-0.5 rounded">.../exec</code>)
+        </label>
+        <input
+          id="api-url-input"
+          type="url"
+          placeholder="https://script.google.com/macros/s/AKfycb.../exec"
+          class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
+        />
+        <p class="text-xs text-slate-500">
+          * เคล็ดลับสำหรับผู้ดูแลระบบ: หากต้องการให้ทุกคนเปิดลิงก์เว็บแล้วเชื่อมต่อทันทีโดยไม่ต้องวาง URL เอง สามารถนำลิงก์ไปใส่ในตัวแปร <code class="font-mono bg-slate-100 px-1 rounded text-slate-700">DEFAULT_API_URL</code> ด้านบนของโค้ด JavaScript ก่อนอัปโหลดไฟล์ขึ้นโฮสต์ได้
+        </p>
+
+        <div class="flex flex-wrap items-center gap-2 pt-1">
+          <button
+            id="btn-save-api-url"
+            type="button"
+            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-medium bg-emerald-600 hover:bg-emerald-700 text-white transition cursor-pointer"
+          >
+            บันทึก &amp; เชื่อมต่อ (Save &amp; Sync)
+          </button>
+
+          <button
+            id="btn-test-api-url"
+            type="button"
+            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-medium bg-blue-600 hover:bg-blue-700 text-white transition cursor-pointer"
+          >
+            ทดสอบการเชื่อมต่อ (Test Connection)
+          </button>
+
+          <button
+            id="btn-pull-sheet-now"
+            type="button"
+            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-medium bg-slate-800 hover:bg-slate-700 text-white transition cursor-pointer"
+          >
+            ดึงข้อมูลจาก Sheet (Pull Now)
+          </button>
+
+          <button
+            id="btn-disconnect-api"
+            type="button"
+            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer"
+          >
+            ตัดการเชื่อมต่อ (ใช้ Local Mode)
+          </button>
+        </div>
+
+        <div id="api-test-feedback" class="hidden px-3.5 py-2.5 rounded-xl text-xs font-medium border"></div>
+      </div>
+
+      <!-- Step 2: Ready-to-paste Code.gs -->
+      <div class="space-y-2.5 pt-2 border-t border-slate-200">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div>
+            <h4 class="text-sm font-semibold text-slate-900">
+              2. โค้ด Google Apps Script (<code class="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded">Code.gs</code>)
+            </h4>
+            <p class="text-xs text-slate-500">
+              เปิด Google Sheets &rarr; เมนู <strong>Extensions (ส่วนขยาย) &rarr; Apps Script</strong> &rarr; วางโค้ดนี้ &rarr; กด <strong>Deploy &rarr; New deployment (Web app, Who has access: Anyone)</strong>
+            </p>
+          </div>
+          <button
+            id="btn-copy-apps-script"
+            type="button"
+            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white transition cursor-pointer shrink-0"
+          >
+            <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+            </svg>
+            คัดลอกโค้ด Apps Script
+          </button>
+        </div>
+
+        <pre
+          id="apps-script-code-block"
+          class="bg-slate-950 text-slate-100 text-xs font-mono p-4 rounded-xl overflow-x-auto max-h-60 leading-relaxed border border-slate-800 select-all"
+        ></pre>
+      </div>
+    </div>
+  </div>
+
+  <!-- Custom Reset Confirmation Modal (No browser confirm()) -->
+  <div
+    id="reset-modal"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="reset-modal-title"
+  >
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200 space-y-4">
+      <div class="flex items-start gap-3">
+        <div class="w-10 h-10 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+          </svg>
+        </div>
+        <div>
+          <h3 id="reset-modal-title" class="text-base font-bold text-slate-900">ยืนยันการรีเซ็ตข้อมูลทั้งหมด?</h3>
+          <p class="text-sm text-slate-600 mt-1">
+            สถานะ % ความคืบหน้า ผู้รับผิดชอบ และหมายเหตุที่แก้ไขไว้จะกลับเป็นค่าเริ่มต้นทั้งหมด (แนะนำให้ Export JSON/CSV สำรองไว้ก่อนหากจำเป็น)
+          </p>
+        </div>
+      </div>
+      <div class="flex items-center justify-end gap-2 pt-2">
+        <button
+          id="cancel-reset-btn"
+          type="button"
+          class="px-4 py-2 rounded-xl text-sm font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer"
+        >
+          ยกเลิก
+        </button>
+        <button
+          id="confirm-reset-btn"
+          type="button"
+          class="px-4 py-2 rounded-xl text-sm font-medium bg-rose-600 hover:bg-rose-700 text-white transition cursor-pointer"
+        >
+          ยืนยันรีเซ็ต
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * =========================================================================
+     * CONFIGURATION:
+     * วาง Google Apps Script Web App URL ไว้ใน DEFAULT_API_URL ด้านล่างนี้
+     * เพื่อให้ทีมงานทุกคนเปิดหน้าเว็บแล้วเชื่อมต่อกับ Google Sheets อัตโนมัติทันที
+     * ตัวอย่าง: 'https://script.google.com/macros/s/AKfycbxxxxxxxxxxxx/exec'
+     * =========================================================================
+     */
+    const DEFAULT_API_URL = 'https://script.google.com/macros/s/AKfycbzdACsBW5vP_CNMM9eRM6COlA5rfaGAiVtycSkn5t8xuPXPpUSPSeVgN9O6XLkAHg_2FA/exec';
+
+    const STORAGE_KEY = 'erp_cutover_checklist_dashboard_v1';
+    const API_URL_STORAGE_KEY = 'erp_cutover_apps_script_url_v1';
+    const AUTO_REFRESH_STORAGE_KEY = 'erp_cutover_auto_refresh_v1';
+    const AUTO_REFRESH_INTERVAL_MS = 30000;
+
+    const MODULES_ORDER = [
+      'Database & Schema',
+      'SAP & Master Data',
+      'Data Conversion',
+      'Batch & Reconcile Jobs',
+      'Consumer & Integration',
+      'Program & Menu Update',
+    ];
+
+    const STATUS_OPTIONS = [
+      'Not Started',
+      'In Progress',
+      'Pending / Blocked',
+      'Completed',
+    ];
+
+    const DEFAULT_TASKS = [
+      {
+        id: 1,
+        title: 'ตรวจสอบ table, sequence ของ feed, mdm ให้ครบ',
+        module: 'Database & Schema',
+        status: 'Not Started',
+        progress: 0,
+        owner: '',
+        targetDate: '',
+        remarks: 'ตรวจสอบความครบถ้วนของ Table และ Sequence ฝั่ง Feed และ MDM',
+      },
+      {
+        id: 2,
+        title: 'config data master sap ที่ production บก น้ำ',
+        module: 'SAP & Master Data',
+        status: 'Not Started',
+        progress: 0,
+        owner: '',
+        targetDate: '',
+        remarks: 'ตั้งค่า Master Data บน SAP Production สำหรับกลุ่ม บก และ น้ำ',
+      },
+      {
+        id: 3,
+        title: 'convert master, transaction ของ agroprd, dbprd ก่อน',
+        module: 'Data Conversion',
+        status: 'Not Started',
+        progress: 0,
+        owner: '',
+        targetDate: '',
+        remarks: 'ดำเนินการ Convert Master และ Transaction ของ agroprd และ dbprd เป็นลำดับแรก',
+      },
+      {
+        id: 4,
+        title: 'std convert vendor, customer ดูเวลาอีกที',
+        module: 'Data Conversion',
+        status: 'Not Started',
+        progress: 0,
+        owner: '',
+        targetDate: '',
+        remarks: 'รอยืนยันช่วงเวลา (Time slot) สำหรับ Standard Convert Vendor และ Customer',
+      },
+      {
+        id: 5,
+        title: 'check job run token sap & reconcile (FM_API_TOKEN)',
+        module: 'Batch & Reconcile Jobs',
+        status: 'Not Started',
+        progress: 0,
+        owner: '',
+        targetDate: '',
+        remarks: 'ตรวจสอบการทำงานของ Job Token SAP และ Reconcile (FM_API_TOKEN)',
+      },
+      {
+        id: 6,
+        title: 'check job run sendreconcile, sendsaleman',
+        module: 'Batch & Reconcile Jobs',
+        status: 'Not Started',
+        progress: 0,
+        owner: '',
+        targetDate: '',
+        remarks: 'ตรวจสอบ Job การส่งข้อมูล sendreconcile และ sendsaleman',
+      },
+      {
+        id: 7,
+        title: 'check consumer vendor',
+        module: 'Consumer & Integration',
+        status: 'Not Started',
+        progress: 0,
+        owner: '',
+        targetDate: '',
+        remarks: 'ตรวจสอบสถานะและการรับข้อมูลของ Consumer Vendor',
+      },
+      {
+        id: 8,
+        title: 'check url feedapi - reverse, poi04, cci01',
+        module: 'Consumer & Integration',
+        status: 'Not Started',
+        progress: 0,
+        owner: '',
+        targetDate: '',
+        remarks: 'ตรวจสอบ Endpoint / URL ของ FeedAPI: reverse, poi04, cci01',
+      },
+      {
+        id: 9,
+        title: 'update program ให้ครบ ยกเว้น program fmglintg100, fmglintg200, fmglintg400 folder \\interface ยังไม่ต้อง update program รอปิดบัญชีให้เรียบร้อย',
+        module: 'Program & Menu Update',
+        status: 'Not Started',
+        progress: 0,
+        owner: '',
+        targetDate: '',
+        remarks: 'เว้น fmglintg100, fmglintg200, fmglintg400 ใน \\interface รอปิดบัญชีให้เรียบร้อยก่อน',
+      },
+      {
+        id: 10,
+        title: 'เปลี่ยนชื่อโปรแกรมเมนูทำงาน mas_sub_module',
+        module: 'Program & Menu Update',
+        status: 'Not Started',
+        progress: 0,
+        owner: '',
+        targetDate: '',
+        remarks: 'อัปเดตชื่อโปรแกรมบนเมนูทำงานใน mas_sub_module',
+      },
+      {
+        id: 11,
+        title: 'convert saleman ขอตาราง mapping customer_code , saleman code เขียนโปรแกรม update',
+        module: 'Data Conversion',
+        status: 'Not Started',
+        progress: 0,
+        owner: '',
+        targetDate: '',
+        remarks: 'ขอตาราง mapping customer_code และ saleman code พร้อมเขียนโปรแกรมอัปเดต',
+      },
+    ];
+
+    /**
+     * Ready-to-paste Google Apps Script backend code (Code.gs).
+     * Reads & updates the "Checklist_Status" tab in Google Sheets via GET and POST.
+     */
+    const APPS_SCRIPT_CODE = `const SHEET_NAME = 'Checklist_Status';
+
+function doGet(e) {
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const sheet = getOrCreateSheet_(ss);
+    const data = sheet.getDataRange().getValues();
+
+    if (data.length <= 1) {
+      return jsonResponse_({ ok: true, tasks: [] });
+    }
+
+    const headers = data[0].map(h => String(h).trim().toLowerCase());
+    const idIdx = findHeaderIndex_(headers, ['id', 'no', '#']);
+    const titleIdx = findHeaderIndex_(headers, ['task', 'title', 'item', 'รายการ']);
+    const moduleIdx = findHeaderIndex_(headers, ['module', 'category', 'หมวดหมู่']);
+    const statusIdx = findHeaderIndex_(headers, ['status', 'สถานะ']);
+    const progressIdx = findHeaderIndex_(headers, ['progress', '% progress', 'percent']);
+    const ownerIdx = findHeaderIndex_(headers, ['owner', 'ผู้รับผิดชอบ']);
+    const targetDateIdx = findHeaderIndex_(headers, ['target date', 'targetdate', 'due date', 'เป้าหมาย']);
+    const remarksIdx = findHeaderIndex_(headers, ['remarks', 'remark', 'note', 'หมายเหตุ']);
+
+    const tasks = [];
+    for (let i = 1; i < data.length; i++) {
+      const row = data[i];
+      const rawId = idIdx >= 0 ? Number(row[idIdx]) : i;
+      if (!rawId || isNaN(rawId)) continue;
+
+      let progressVal = progressIdx >= 0 ? row[progressIdx] : 0;
+      if (typeof progressVal === 'number' && progressVal > 0 && progressVal <= 1) {
+        progressVal = Math.round(progressVal * 100);
+      } else {
+        progressVal = Number(String(progressVal).replace('%', '').trim()) || 0;
+      }
+
+      let targetDateStr = '';
+      if (targetDateIdx >= 0 && row[targetDateIdx]) {
+        const cellVal = row[targetDateIdx];
+        if (cellVal instanceof Date) {
+          targetDateStr = Utilities.formatDate(cellVal, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+        } else {
+          targetDateStr = String(cellVal).trim();
+        }
+      }
+
+      tasks.push({
+        id: rawId,
+        title: titleIdx >= 0 ? String(row[titleIdx] || '') : '',
+        module: moduleIdx >= 0 ? String(row[moduleIdx] || '') : '',
+        status: statusIdx >= 0 ? String(row[statusIdx] || 'Not Started').trim() : 'Not Started',
+        progress: Math.max(0, Math.min(100, Math.round(progressVal))),
+        owner: ownerIdx >= 0 ? String(row[ownerIdx] || '').trim() : '',
+        targetDate: targetDateStr,
+        remarks: remarksIdx >= 0 ? String(row[remarksIdx] || '') : ''
+      });
+    }
+
+    return jsonResponse_({
+      ok: true,
+      updatedAt: new Date().toISOString(),
+      tasks: tasks
+    });
+  } catch (err) {
+    return jsonResponse_({ ok: false, error: err.message });
+  }
+}
+
+function doPost(e) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const rawBody = e && e.postData && e.postData.contents ? e.postData.contents : '{}';
+    const payload = JSON.parse(rawBody);
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const sheet = getOrCreateSheet_(ss);
+
+    if (payload.action === 'syncAll' && Array.isArray(payload.tasks)) {
+      payload.tasks.forEach(task => upsertTaskRow_(sheet, task));
+      return jsonResponse_({ ok: true, message: 'Synced all tasks', updatedAt: new Date().toISOString() });
+    }
+
+    const task = payload.task || payload;
+    if (!task || !task.id) {
+      throw new Error('Missing task id in payload');
+    }
+
+    upsertTaskRow_(sheet, task);
+    return jsonResponse_({ ok: true, id: task.id, updatedAt: new Date().toISOString() });
+  } catch (err) {
+    return jsonResponse_({ ok: false, error: err.message });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function upsertTaskRow_(sheet, task) {
+  const data = sheet.getDataRange().getValues();
+  const headers = data[0].map(h => String(h).trim().toLowerCase());
+
+  const idIdx = findHeaderIndex_(headers, ['id', 'no', '#']);
+  const titleIdx = findHeaderIndex_(headers, ['task', 'title', 'item', 'รายการ']);
+  const moduleIdx = findHeaderIndex_(headers, ['module', 'category', 'หมวดหมู่']);
+  const statusIdx = findHeaderIndex_(headers, ['status', 'สถานะ']);
+  const progressIdx = findHeaderIndex_(headers, ['progress', '% progress', 'percent']);
+  const ownerIdx = findHeaderIndex_(headers, ['owner', 'ผู้รับผิดชอบ']);
+  const targetDateIdx = findHeaderIndex_(headers, ['target date', 'targetdate', 'due date', 'เป้าหมาย']);
+  const remarksIdx = findHeaderIndex_(headers, ['remarks', 'remark', 'note', 'หมายเหตุ']);
+  const updatedIdx = findHeaderIndex_(headers, ['last updated', 'updated at', 'updated']);
+
+  let targetRow = -1;
+  for (let i = 1; i < data.length; i++) {
+    const rowId = idIdx >= 0 ? Number(data[i][idIdx]) : i;
+    if (rowId === Number(task.id)) {
+      targetRow = i + 1;
+      break;
+    }
+  }
+
+  const nowStr = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm:ss');
+
+  if (targetRow === -1) {
+    const newRow = new Array(headers.length).fill('');
+    if (idIdx >= 0) newRow[idIdx] = Number(task.id);
+    if (titleIdx >= 0) newRow[titleIdx] = task.title || '';
+    if (moduleIdx >= 0) newRow[moduleIdx] = task.module || '';
+    if (statusIdx >= 0) newRow[statusIdx] = task.status || 'Not Started';
+    if (progressIdx >= 0) newRow[progressIdx] = Number(task.progress) || 0;
+    if (ownerIdx >= 0) newRow[ownerIdx] = task.owner || '';
+    if (targetDateIdx >= 0) newRow[targetDateIdx] = task.targetDate || '';
+    if (remarksIdx >= 0) newRow[remarksIdx] = task.remarks || '';
+    if (updatedIdx >= 0) newRow[updatedIdx] = nowStr;
+    sheet.appendRow(newRow);
+  } else {
+    if (statusIdx >= 0 && task.status !== undefined) sheet.getRange(targetRow, statusIdx + 1).setValue(task.status);
+    if (progressIdx >= 0 && task.progress !== undefined) sheet.getRange(targetRow, progressIdx + 1).setValue(Number(task.progress));
+    if (ownerIdx >= 0 && task.owner !== undefined) sheet.getRange(targetRow, ownerIdx + 1).setValue(task.owner);
+    if (targetDateIdx >= 0 && task.targetDate !== undefined) sheet.getRange(targetRow, targetDateIdx + 1).setValue(task.targetDate);
+    if (remarksIdx >= 0 && task.remarks !== undefined) sheet.getRange(targetRow, remarksIdx + 1).setValue(task.remarks);
+    if (updatedIdx >= 0) sheet.getRange(targetRow, updatedIdx + 1).setValue(nowStr);
+  }
+}
+
+function getOrCreateSheet_(ss) {
+  let sheet = ss.getSheetByName(SHEET_NAME);
+  if (!sheet) {
+    sheet = ss.insertSheet(SHEET_NAME);
+    sheet.appendRow(['ID', 'Module', 'Task', 'Status', '% Progress', 'Owner', 'Target Date', 'Remarks', 'Last Updated']);
+  }
+  return sheet;
+}
+
+function findHeaderIndex_(headers, candidates) {
+  for (let c = 0; c < candidates.length; c++) {
+    const idx = headers.indexOf(candidates[c]);
+    if (idx !== -1) return idx;
+  }
+  for (let i = 0; i < headers.length; i++) {
+    for (let c = 0; c < candidates.length; c++) {
+      if (headers[i].indexOf(candidates[c]) !== -1) return i;
+    }
+  }
+  return -1;
+}
+
+function jsonResponse_(obj) {
+  return ContentService
+    .createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}`;
+
+    // Application state
+    let tasks = [];
+    let statusDoughnutChart = null;
+    let moduleBarChart = null;
+    let toastTimeout = null;
+    let autoRefreshTimer = null;
+    let isSyncing = false;
+
+    /**
+     * Get the active Google Apps Script Web App URL (from localStorage or DEFAULT_API_URL).
+     */
+    function getApiUrl() {
+      const saved = localStorage.getItem(API_URL_STORAGE_KEY);
+      if (saved && saved.trim()) return saved.trim();
+      return (DEFAULT_API_URL || '').trim();
+    }
+
+    /**
+     * Update the header connection status badge and timestamp.
+     */
+    function updateSyncBadge(state, detailText = '') {
+      const badge = document.getElementById('sync-status-badge');
+      const dot = document.getElementById('sync-status-dot');
+      const text = document.getElementById('sync-status-text');
+      const savedLabel = document.getElementById('last-saved-label');
+
+      badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border';
+      dot.className = 'w-2 h-2 rounded-full';
+
+      if (state === 'connected') {
+        badge.classList.add('bg-emerald-950/80', 'text-emerald-300', 'border-emerald-500/40');
+        dot.classList.add('bg-emerald-400');
+        text.textContent = 'Connected to Google Sheets';
+        if (detailText) savedLabel.textContent = detailText;
+      } else if (state === 'syncing') {
+        badge.classList.add('bg-sky-950/80', 'text-sky-300', 'border-sky-500/40');
+        dot.classList.add('bg-sky-400', 'animate-ping');
+        text.textContent = detailText || 'Syncing with Google Sheets...';
+      } else if (state === 'error') {
+        badge.classList.add('bg-rose-950/80', 'text-rose-300', 'border-rose-500/40');
+        dot.classList.add('bg-rose-400');
+        text.textContent = 'Sync Error (Using Local Cache)';
+        if (detailText) savedLabel.textContent = detailText;
+      } else {
+        badge.classList.add('bg-slate-800', 'text-slate-300', 'border-slate-700');
+        dot.classList.add('bg-amber-400');
+        text.textContent = 'Offline / Local Mode';
+        if (detailText) savedLabel.textContent = detailText;
+      }
+    }
+
+    /**
+     * Format current time as HH:MM:SS for status labels.
+     */
+    function getCurrentTimeLabel() {
+      return new Date().toLocaleTimeString('th-TH', {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      });
+    }
+
+    /**
+     * Deep clone helper for default tasks.
+     */
+    function cloneDefaultTasks() {
+      return DEFAULT_TASKS.map((t) => ({ ...t }));
+    }
+
+    /**
+     * Clamp numeric progress safely between 0 and 100.
+     */
+    function clampProgress(value) {
+      const num = Number(value);
+      if (Number.isNaN(num)) return 0;
+      return Math.max(0, Math.min(100, Math.round(num)));
+    }
+
+    /**
+     * Show non-blocking toast notification banner.
+     */
+    function showToast(message, type = 'info') {
+      const banner = document.getElementById('toast-banner');
+      const msgEl = document.getElementById('toast-message');
+      const iconEl = document.getElementById('toast-icon');
+
+      banner.className =
+        'flex items-center justify-between gap-3 px-4 py-3 rounded-xl border text-sm font-medium shadow-sm transition-all';
+      iconEl.className = 'w-2.5 h-2.5 rounded-full shrink-0';
+
+      if (type === 'success') {
+        banner.classList.add('bg-emerald-50', 'border-emerald-200', 'text-emerald-900');
+        iconEl.classList.add('bg-emerald-500');
+      } else if (type === 'error') {
+        banner.classList.add('bg-rose-50', 'border-rose-200', 'text-rose-900');
+        iconEl.classList.add('bg-rose-500');
+      } else {
+        banner.classList.add('bg-blue-50', 'border-blue-200', 'text-blue-900');
+        iconEl.classList.add('bg-blue-600');
+      }
+
+      msgEl.textContent = message;
+      banner.classList.remove('hidden');
+
+      if (toastTimeout) clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        banner.classList.add('hidden');
+      }, 3500);
+    }
+
+    /**
+     * Merge incoming task records with DEFAULT_TASKS so all 11 items stay intact.
+     */
+    function mergeTasksWithDefaults(incomingList) {
+      return DEFAULT_TASKS.map((def, index) => {
+        const found =
+          incomingList.find((item) => Number(item.id) === def.id) || incomingList[index];
+        if (!found) return { ...def };
+
+        const validStatus = STATUS_OPTIONS.includes(found.status) ? found.status : def.status;
+        return {
+          ...def,
+          status: validStatus,
+          progress:
+            found.progress !== undefined && !Number.isNaN(Number(found.progress))
+              ? clampProgress(found.progress)
+              : def.progress,
+          owner: typeof found.owner === 'string' ? found.owner : def.owner,
+          targetDate: typeof found.targetDate === 'string' ? found.targetDate : def.targetDate,
+          remarks: typeof found.remarks === 'string' ? found.remarks : def.remarks,
+        };
+      });
+    }
+
+    /**
+     * Load state from localStorage as immediate initial cache before network sync.
+     */
+    function loadTasksFromLocalCache() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) {
+          tasks = cloneDefaultTasks();
+          return;
+        }
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed) || parsed.length === 0) {
+          tasks = cloneDefaultTasks();
+          return;
+        }
+        tasks = mergeTasksWithDefaults(parsed);
+      } catch (err) {
+        console.error('Failed to load checklist from localStorage:', err);
+        tasks = cloneDefaultTasks();
+      }
+    }
+
+    /**
+     * Save current tasks to localStorage cache.
+     */
+    function saveTasksToLocalCache() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+        if (!getApiUrl()) {
+          updateSyncBadge('offline', `บันทึกล่าสุดในเครื่องเวลา ${getCurrentTimeLabel()} น.`);
+        }
+      } catch (err) {
+        console.error('Failed to save checklist to localStorage:', err);
+      }
+    }
+
+    /**
+     * Fetch (GET) all 11 tasks from Google Sheets via Google Apps Script Web App URL.
+     */
+    async function fetchFromGoogleSheets({ silent = false } = {}) {
+      const apiUrl = getApiUrl();
+      if (!apiUrl) {
+        updateSyncBadge('offline', 'ทำงานในโหมด Local (ยังไม่ได้ตั้งค่า API URL)');
+        return false;
+      }
+
+      if (isSyncing) return false;
+      isSyncing = true;
+
+      const syncIcon = document.getElementById('sync-now-icon');
+      if (syncIcon) syncIcon.classList.add('animate-spin');
+      updateSyncBadge('syncing', 'กำลังดึงข้อมูลจาก Google Sheets...');
+
+      try {
+        const separator = apiUrl.includes('?') ? '&' : '?';
+        const response = await fetch(`${apiUrl}${separator}t=${Date.now()}`, {
+          method: 'GET',
+          redirect: 'follow',
+        });
+
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+
+        const result = await response.json();
+        if (!result || result.ok === false) {
+          throw new Error(result?.error || 'Invalid response from Apps Script');
+        }
+
+        const incomingTasks = Array.isArray(result.tasks) ? result.tasks : [];
+
+        // If Sheet is empty (first-time setup), seed it with current/default 11 tasks
+        if (incomingTasks.length === 0) {
+          await pushAllTasksToGoogleSheets(tasks);
+        } else {
+          tasks = mergeTasksWithDefaults(incomingTasks);
+          saveTasksToLocalCache();
+          updateDashboardKPIsAndCharts();
+          renderTable();
+        }
+
+        const timeLabel = `ซิงก์ล่าสุดเวลา ${getCurrentTimeLabel()} น.`;
+        updateSyncBadge('connected', timeLabel);
+        if (!silent) {
+          showToast('ซิงก์ข้อมูลล่าสุดจาก Google Sheets เรียบร้อยแล้ว', 'success');
+        }
+        return true;
+      } catch (err) {
+        console.error('Google Sheets GET error:', err);
+        updateSyncBadge('error', `เชื่อมต่อไม่สำเร็จ (${err.message})`);
+        if (!silent) {
+          showToast(`ไม่สามารถดึงข้อมูลจาก Google Sheets ได้: ${err.message}`, 'error');
+        }
+        return false;
+      } finally {
+        isSyncing = false;
+        if (syncIcon) syncIcon.classList.remove('animate-spin');
+      }
+    }
+
+    /**
+     * Send (POST) a single updated task row to Google Sheets using text/plain to avoid CORS preflight.
+     */
+    async function pushTaskUpdateToGoogleSheets(task) {
+      saveTasksToLocalCache();
+
+      const apiUrl = getApiUrl();
+      if (!apiUrl) return;
+
+      updateSyncBadge('syncing', `กำลังบันทึกข้อ #${task.id} ลง Google Sheets...`);
+      showToast(`Saving #${task.id} to Google Sheets...`, 'info');
+
+      try {
+        const response = await fetch(apiUrl, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'text/plain;charset=utf-8',
+          },
+          body: JSON.stringify({
+            action: 'updateTask',
+            task,
+          }),
+          redirect: 'follow',
+        });
+
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+
+        const result = await response.json();
+        if (result && result.ok === false) {
+          throw new Error(result.error || 'Apps Script error');
+        }
+
+        const timeLabel = `บันทึกล่าสุดเวลา ${getCurrentTimeLabel()} น.`;
+        updateSyncBadge('connected', timeLabel);
+        showToast(`Synced! อัปเดตงาน #${task.id} ลง Google Sheets เรียบร้อย`, 'success');
+      } catch (err) {
+        console.error('Google Sheets POST error:', err);
+        updateSyncBadge('error', `บันทึกไม่สำเร็จ (${err.message})`);
+        showToast(`บันทึกข้อ #${task.id} ลง Google Sheets ไม่สำเร็จ: ${err.message}`, 'error');
+      }
+    }
+
+    /**
+     * Push all 11 tasks to Google Sheets (used when initializing an empty sheet or resetting).
+     */
+    async function pushAllTasksToGoogleSheets(taskList) {
+      saveTasksToLocalCache();
+
+      const apiUrl = getApiUrl();
+      if (!apiUrl) return;
+
+      updateSyncBadge('syncing', 'กำลังอัปโหลดข้อมูลทั้งหมดไปยัง Google Sheets...');
+      try {
+        const response = await fetch(apiUrl, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'text/plain;charset=utf-8',
+          },
+          body: JSON.stringify({
+            action: 'syncAll',
+            tasks: taskList,
+          }),
+          redirect: 'follow',
+        });
+
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const result = await response.json();
+        if (result && result.ok === false) throw new Error(result.error);
+
+        updateSyncBadge('connected', `ซิงก์ข้อมูลทั้งหมดเวลา ${getCurrentTimeLabel()} น.`);
+      } catch (err) {
+        console.error('Google Sheets syncAll error:', err);
+        updateSyncBadge('error', `อัปโหลดไม่สำเร็จ (${err.message})`);
+        throw err;
+      }
+    }
+
+    /**
+     * Save current tasks to localStorage and update last-saved timestamp.
+     */
+    function saveTasks(notify = false) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+        const now = new Date();
+        const timeStr = now.toLocaleTimeString('th-TH', {
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+        });
+        document.getElementById('last-saved-label').textContent = `บันทึกล่าสุดเวลา ${timeStr} น.`;
+        if (notify) {
+          showToast('บันทึกข้อมูลลงในเบราว์เซอร์เรียบร้อยแล้ว', 'success');
+        }
+      } catch (err) {
+        console.error('Failed to save checklist to localStorage:', err);
+        showToast('เกิดข้อผิดพลาดในการบันทึกข้อมูลลง LocalStorage', 'error');
+      }
+    }
+
+    /**
+     * Return Tailwind badge classes for a given status.
+     */
+    function getStatusBadgeClasses(status) {
+      switch (status) {
+        case 'Completed':
+          return 'bg-emerald-50 text-emerald-700 border-emerald-200 ring-emerald-500/20';
+        case 'In Progress':
+          return 'bg-blue-50 text-blue-700 border-blue-200 ring-blue-500/20';
+        case 'Pending / Blocked':
+          return 'bg-amber-50 text-amber-800 border-amber-200 ring-amber-500/20';
+        default:
+          return 'bg-slate-100 text-slate-700 border-slate-200 ring-slate-500/20';
+      }
+    }
+
+    /**
+     * Return Tailwind progress bar color class based on progress % and status.
+     */
+    function getProgressBarColor(progress, status) {
+      if (status === 'Pending / Blocked') return 'bg-amber-500';
+      if (progress >= 100 || status === 'Completed') return 'bg-emerald-500';
+      if (progress > 0 || status === 'In Progress') return 'bg-blue-600';
+      return 'bg-slate-300';
+    }
+
+    /**
+     * Compute KPI metrics and module completion averages.
+     */
+    function computeMetrics() {
+      const total = tasks.length;
+      const completed = tasks.filter((t) => t.status === 'Completed').length;
+      const inProgress = tasks.filter((t) => t.status === 'In Progress').length;
+      const pending = tasks.filter((t) => t.status === 'Pending / Blocked').length;
+      const notStarted = tasks.filter((t) => t.status === 'Not Started').length;
+
+      const sumProgress = tasks.reduce((acc, t) => acc + clampProgress(t.progress), 0);
+      const overallPct = total > 0 ? Math.round(sumProgress / total) : 0;
+
+      const moduleAverages = MODULES_ORDER.map((mod) => {
+        const modTasks = tasks.filter((t) => t.module === mod);
+        if (modTasks.length === 0) return 0;
+        const modSum = modTasks.reduce((acc, t) => acc + clampProgress(t.progress), 0);
+        return Math.round(modSum / modTasks.length);
+      });
+
+      return {
+        total,
+        completed,
+        inProgress,
+        pending,
+        notStarted,
+        overallPct,
+        moduleAverages,
+      };
+    }
+
+    /**
+     * Update KPI summary cards and charts.
+     */
+    function updateDashboardKPIsAndCharts() {
+      const m = computeMetrics();
+
+      document.getElementById('kpi-overall-pct').textContent = `${m.overallPct}%`;
+      document.getElementById('kpi-overall-bar').style.width = `${m.overallPct}%`;
+      document.getElementById('kpi-total').textContent = m.total;
+      document.getElementById('kpi-completed').textContent = m.completed;
+      document.getElementById('kpi-in-progress').textContent = m.inProgress;
+      document.getElementById('kpi-pending').textContent = m.pending;
+      document.getElementById('kpi-not-started').textContent = m.notStarted;
+
+      const statusCounts = [m.completed, m.inProgress, m.pending, m.notStarted];
+
+      if (statusDoughnutChart) {
+        statusDoughnutChart.data.datasets[0].data = statusCounts;
+        statusDoughnutChart.update();
+      }
+
+      if (moduleBarChart) {
+        moduleBarChart.data.datasets[0].data = m.moduleAverages;
+        moduleBarChart.update();
+      }
+    }
+
+    /**
+     * Initialize Chart.js instances.
+     */
+    function initCharts() {
+      const m = computeMetrics();
+
+      const doughnutCtx = document.getElementById('statusDoughnutChart').getContext('2d');
+      statusDoughnutChart = new Chart(doughnutCtx, {
+        type: 'doughnut',
+        data: {
+          labels: ['Completed', 'In Progress', 'Pending / Blocked', 'Not Started'],
+          datasets: [
+            {
+              data: [m.completed, m.inProgress, m.pending, m.notStarted],
+              backgroundColor: ['#10b981', '#2563eb', '#f59e0b', '#94a3b8'],
+              hoverBackgroundColor: ['#059669', '#1d4ed8', '#d97706', '#64748b'],
+              borderWidth: 2,
+              borderColor: '#ffffff',
+            },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '64%',
+          plugins: {
+            legend: {
+              position: 'bottom',
+              labels: {
+                font: { family: '"Prompt", "Noto Sans Thai", sans-serif', size: 12 },
+                padding: 14,
+                usePointStyle: true,
+                pointStyle: 'circle',
+              },
+            },
+            tooltip: {
+              backgroundColor: '#0f172a',
+              titleFont: { family: '"Prompt", "Noto Sans Thai", sans-serif', size: 13 },
+              bodyFont: { family: '"Prompt", "Noto Sans Thai", sans-serif', size: 12 },
+              padding: 10,
+              cornerRadius: 8,
+            },
+          },
+        },
+      });
+
+      const barCtx = document.getElementById('moduleBarChart').getContext('2d');
+      moduleBarChart = new Chart(barCtx, {
+        type: 'bar',
+        data: {
+          labels: MODULES_ORDER,
+          datasets: [
+            {
+              label: '% ความคืบหน้าเฉลี่ย',
+              data: m.moduleAverages,
+              backgroundColor: '#1e3a8a',
+              hoverBackgroundColor: '#2563eb',
+              borderRadius: 8,
+              maxBarThickness: 36,
+            },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            y: {
+              beginAtZero: true,
+              max: 100,
+              ticks: {
+                stepSize: 25,
+                callback: (val) => `${val}%`,
+                font: { family: '"Prompt", "Noto Sans Thai", sans-serif', size: 11 },
+                color: '#64748b',
+              },
+              grid: {
+                color: '#e2e8f0',
+              },
+            },
+            x: {
+              ticks: {
+                font: { family: '"Prompt", "Noto Sans Thai", sans-serif', size: 11 },
+                color: '#334155',
+              },
+              grid: {
+                display: false,
+              },
+            },
+          },
+          plugins: {
+            legend: {
+              display: false,
+            },
+            tooltip: {
+              backgroundColor: '#0f172a',
+              titleFont: { family: '"Prompt", "Noto Sans Thai", sans-serif', size: 12 },
+              bodyFont: { family: '"Prompt", "Noto Sans Thai", sans-serif', size: 12 },
+              padding: 10,
+              cornerRadius: 8,
+              callbacks: {
+                label: (ctx) => `ความคืบหน้า: ${ctx.parsed.y}%`,
+              },
+            },
+          },
+        },
+      });
+    }
+
+    /**
+     * Filter tasks based on search query, module dropdown, and status dropdown.
+     */
+    function getFilteredTasks() {
+      const query = document.getElementById('search-input').value.trim().toLowerCase();
+      const moduleFilter = document.getElementById('filter-module').value;
+      const statusFilter = document.getElementById('filter-status').value;
+
+      return tasks.filter((task) => {
+        const matchesModule = moduleFilter === 'ALL' || task.module === moduleFilter;
+        const matchesStatus = statusFilter === 'ALL' || task.status === statusFilter;
+        const matchesQuery =
+          !query ||
+          String(task.id).includes(query) ||
+          task.title.toLowerCase().includes(query) ||
+          task.module.toLowerCase().includes(query) ||
+          task.owner.toLowerCase().includes(query) ||
+          task.remarks.toLowerCase().includes(query);
+
+        return matchesModule && matchesStatus && matchesQuery;
+      });
+    }
+
+    /**
+     * Render the checklist table rows cleanly.
+     */
+    function renderTable() {
+      const tbody = document.getElementById('checklist-tbody');
+      const emptyState = document.getElementById('empty-state');
+      const badgeEl = document.getElementById('visible-count-badge');
+
+      const filtered = getFilteredTasks();
+      badgeEl.textContent = `${filtered.length} / ${tasks.length} งาน`;
+
+      tbody.innerHTML = '';
+
+      if (filtered.length === 0) {
+        emptyState.classList.remove('hidden');
+        return;
+      }
+
+      emptyState.classList.add('hidden');
+
+      filtered.forEach((task) => {
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-slate-50/90 transition-colors align-top';
+        tr.dataset.taskId = task.id;
+
+        const barColor = getProgressBarColor(task.progress, task.status);
+        const badgeClass = getStatusBadgeClasses(task.status);
+
+        // # column
+        const tdId = document.createElement('td');
+        tdId.className = 'py-4 px-4 text-center font-semibold text-slate-600';
+        tdId.textContent = task.id;
+
+        // Task description column
+        const tdTitle = document.createElement('td');
+        tdTitle.className = 'py-4 px-4';
+        const titleDiv = document.createElement('div');
+        titleDiv.className = 'font-medium text-slate-900 leading-relaxed';
+        titleDiv.textContent = task.title;
+        tdTitle.appendChild(titleDiv);
+
+        // Module column
+        const tdModule = document.createElement('td');
+        tdModule.className = 'py-4 px-4';
+        const modSpan = document.createElement('span');
+        modSpan.className =
+          'inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 text-slate-700 border border-slate-200';
+        modSpan.textContent = task.module;
+        tdModule.appendChild(modSpan);
+
+        // Status select column
+        const tdStatus = document.createElement('td');
+        tdStatus.className = 'py-4 px-4 space-y-1.5';
+
+        const statusSelect = document.createElement('select');
+        statusSelect.setAttribute('aria-label', `สถานะของงานที่ ${task.id}`);
+        statusSelect.className = `w-full px-2.5 py-1.5 rounded-lg border text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer ${badgeClass}`;
+
+        STATUS_OPTIONS.forEach((opt) => {
+          const optionEl = document.createElement('option');
+          optionEl.value = opt;
+          optionEl.textContent = opt;
+          if (task.status === opt) optionEl.selected = true;
+          statusSelect.appendChild(optionEl);
+        });
+
+        statusSelect.addEventListener('change', (e) => {
+          handleStatusChange(task.id, e.target.value);
+        });
+
+        tdStatus.appendChild(statusSelect);
+
+        // Progress column (slider + numeric input + visual bar)
+        const tdProgress = document.createElement('td');
+        tdProgress.className = 'py-4 px-4 space-y-2';
+
+        const topRow = document.createElement('div');
+        topRow.className = 'flex items-center justify-between gap-2';
+
+        const barTrack = document.createElement('div');
+        barTrack.className = 'flex-1 h-2 bg-slate-200 rounded-full overflow-hidden';
+        const barFill = document.createElement('div');
+        barFill.className = `h-full rounded-full transition-all duration-200 ${barColor}`;
+        barFill.style.width = `${task.progress}%`;
+        barTrack.appendChild(barFill);
+
+        const numWrap = document.createElement('div');
+        numWrap.className = 'flex items-center gap-1 shrink-0';
+
+        const numInput = document.createElement('input');
+        numInput.type = 'number';
+        numInput.min = 0;
+        numInput.max = 100;
+        numInput.value = task.progress;
+        numInput.setAttribute('aria-label', `เปอร์เซ็นต์ความคืบหน้าของงานที่ ${task.id}`);
+        numInput.className =
+          'w-14 px-1.5 py-1 rounded-md border border-slate-300 text-xs font-semibold text-right text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500';
+
+        const pctLabel = document.createElement('span');
+        pctLabel.className = 'text-xs font-medium text-slate-500';
+        pctLabel.textContent = '%';
+
+        numWrap.appendChild(numInput);
+        numWrap.appendChild(pctLabel);
+
+        topRow.appendChild(barTrack);
+        topRow.appendChild(numWrap);
+
+        const slider = document.createElement('input');
+        slider.type = 'range';
+        slider.min = 0;
+        slider.max = 100;
+        slider.step = 5;
+        slider.value = task.progress;
+        slider.setAttribute('aria-label', `แถบเลื่อนเปอร์เซ็นต์ของงานที่ ${task.id}`);
+        slider.className = 'w-full progress-slider';
+
+        slider.addEventListener('input', (e) => {
+          const val = clampProgress(e.target.value);
+          numInput.value = val;
+          barFill.style.width = `${val}%`;
+          handleProgressChange(task.id, val, false);
+        });
+
+        slider.addEventListener('change', (e) => {
+          const val = clampProgress(e.target.value);
+          handleProgressChange(task.id, val, true);
+        });
+
+        numInput.addEventListener('change', (e) => {
+          const val = clampProgress(e.target.value);
+          numInput.value = val;
+          slider.value = val;
+          barFill.style.width = `${val}%`;
+          handleProgressChange(task.id, val, true);
+        });
+
+        tdProgress.appendChild(topRow);
+        tdProgress.appendChild(slider);
+
+        // Owner input column
+        const tdOwner = document.createElement('td');
+        tdOwner.className = 'py-4 px-4';
+        const ownerInput = document.createElement('input');
+        ownerInput.type = 'text';
+        ownerInput.value = task.owner;
+        ownerInput.placeholder = 'ระบุผู้รับผิดชอบ...';
+        ownerInput.setAttribute('aria-label', `ผู้รับผิดชอบของงานที่ ${task.id}`);
+        ownerInput.className =
+          'w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500';
+
+        ownerInput.addEventListener('change', (e) => {
+          task.owner = e.target.value.trim();
+          pushTaskUpdateToGoogleSheets(task);
+        });
+        tdOwner.appendChild(ownerInput);
+
+        // Target Date input column
+        const tdTargetDate = document.createElement('td');
+        tdTargetDate.className = 'py-4 px-4';
+        const dateInput = document.createElement('input');
+        dateInput.type = 'date';
+        dateInput.value = task.targetDate || '';
+        dateInput.setAttribute('aria-label', `วันที่เป้าหมายของงานที่ ${task.id}`);
+        dateInput.className =
+          'w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500';
+
+        dateInput.addEventListener('change', (e) => {
+          task.targetDate = e.target.value;
+          pushTaskUpdateToGoogleSheets(task);
+        });
+        tdTargetDate.appendChild(dateInput);
+
+        // Remarks textarea column
+        const tdRemarks = document.createElement('td');
+        tdRemarks.className = 'py-4 px-4';
+        const remarksInput = document.createElement('textarea');
+        remarksInput.rows = 2;
+        remarksInput.value = task.remarks;
+        remarksInput.placeholder = 'บันทึกหมายเหตุ / ปัญหา / เวลาที่ทำ...';
+        remarksInput.setAttribute('aria-label', `หมายเหตุของงานที่ ${task.id}`);
+        remarksInput.className =
+          'w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 resize-y min-h-[42px]';
+
+        remarksInput.addEventListener('change', (e) => {
+          task.remarks = e.target.value;
+          pushTaskUpdateToGoogleSheets(task);
+        });
+        tdRemarks.appendChild(remarksInput);
+
+        tr.appendChild(tdId);
+        tr.appendChild(tdTitle);
+        tr.appendChild(tdModule);
+        tr.appendChild(tdStatus);
+        tr.appendChild(tdProgress);
+        tr.appendChild(tdOwner);
+        tr.appendChild(tdTargetDate);
+        tr.appendChild(tdRemarks);
+
+        tbody.appendChild(tr);
+      });
+    }
+
+    /**
+     * Handle status change and auto-sync sensible default progress when appropriate.
+     */
+    function handleStatusChange(taskId, newStatus) {
+      const task = tasks.find((t) => t.id === taskId);
+      if (!task || !STATUS_OPTIONS.includes(newStatus)) return;
+
+      task.status = newStatus;
+
+      if (newStatus === 'Completed') {
+        task.progress = 100;
+      } else if (newStatus === 'Not Started') {
+        task.progress = 0;
+      } else if (newStatus === 'In Progress' && task.progress === 0) {
+        task.progress = 50;
+      }
+
+      updateDashboardKPIsAndCharts();
+      renderTable();
+      pushTaskUpdateToGoogleSheets(task);
+    }
+
+    /**
+     * Handle progress % change and auto-adjust status if needed.
+     */
+    function handleProgressChange(taskId, newProgress, shouldCommitAndRerender) {
+      const task = tasks.find((t) => t.id === taskId);
+      if (!task) return;
+
+      const clamped = clampProgress(newProgress);
+      task.progress = clamped;
+
+      if (clamped === 100) {
+        task.status = 'Completed';
+      } else if (clamped === 0 && task.status === 'Completed') {
+        task.status = 'Not Started';
+      } else if (clamped > 0 && clamped < 100 && (task.status === 'Not Started' || task.status === 'Completed')) {
+        task.status = 'In Progress';
+      }
+
+      updateDashboardKPIsAndCharts();
+
+      if (shouldCommitAndRerender) {
+        renderTable();
+        pushTaskUpdateToGoogleSheets(task);
+      } else {
+        saveTasksToLocalCache();
+      }
+    }
+
+    /**
+     * Export tasks state as a JSON file.
+     */
+    function exportJSON() {
+      try {
+        const payload = {
+          exportedAt: new Date().toISOString(),
+          summary: computeMetrics(),
+          tasks,
+        };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        triggerDownload(blob, `erp-cutover-checklist-${formatDateStamp()}.json`);
+        showToast('ส่งออกไฟล์ JSON เรียบร้อยแล้ว', 'success');
+      } catch (err) {
+        console.error('Export JSON error:', err);
+        showToast('ไม่สามารถส่งออกไฟล์ JSON ได้', 'error');
+      }
+    }
+
+    /**
+     * Escape CSV cell value properly with quotes.
+     */
+    function escapeCSV(val) {
+      const str = String(val ?? '');
+      return `"${str.replace(/"/g, '""')}"`;
+    }
+
+    /**
+     * Export tasks state as a UTF-8 BOM CSV file for Excel / Google Sheets.
+     */
+    function exportCSV() {
+      try {
+        const headers = ['ID', 'Task', 'Module', 'Status', 'Progress (%)', 'Owner', 'Target Date', 'Remarks'];
+        const rows = tasks.map((t) => [
+          t.id,
+          t.title,
+          t.module,
+          t.status,
+          t.progress,
+          t.owner,
+          t.targetDate || '',
+          t.remarks,
+        ]);
+
+        const csvContent =
+          '\uFEFF' +
+          [headers, ...rows].map((row) => row.map(escapeCSV).join(',')).join('\r\n');
+
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        triggerDownload(blob, `erp-cutover-checklist-${formatDateStamp()}.csv`);
+        showToast('ส่งออกไฟล์ CSV เรียบร้อยแล้ว', 'success');
+      } catch (err) {
+        console.error('Export CSV error:', err);
+        showToast('ไม่สามารถส่งออกไฟล์ CSV ได้', 'error');
+      }
+    }
+
+    /**
+     * Trigger browser file download for a Blob.
+     */
+    function triggerDownload(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    /**
+     * Return YYYY-MM-DD date string for filenames.
+     */
+    function formatDateStamp() {
+      const d = new Date();
+      const yyyy = d.getFullYear();
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      return `${yyyy}-${mm}-${dd}`;
+    }
+
+    /**
+     * Parse a CSV line respecting quoted values.
+     */
+    function parseCSVLine(line) {
+      const result = [];
+      let current = '';
+      let inQuotes = false;
+
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        const next = line[i + 1];
+
+        if (ch === '"' && inQuotes && next === '"') {
+          current += '"';
+          i++;
+        } else if (ch === '"') {
+          inQuotes = !inQuotes;
+        } else if (ch === ',' && !inQuotes) {
+          result.push(current);
+          current = '';
+        } else {
+          current += ch;
+        }
+      }
+      result.push(current);
+      return result;
+    }
+
+    /**
+     * Import tasks from JSON or CSV file.
+     */
+    function handleImportFile(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const text = String(e.target?.result || '').replace(/^\uFEFF/, '').trim();
+          if (!text) throw new Error('ไฟล์ว่างเปล่า');
+
+          let incomingList = [];
+
+          if (file.name.toLowerCase().endsWith('.json') || text.startsWith('{') || text.startsWith('[')) {
+            const parsed = JSON.parse(text);
+            incomingList = Array.isArray(parsed) ? parsed : parsed.tasks;
+            if (!Array.isArray(incomingList)) {
+              throw new Error('โครงสร้างไฟล์ JSON ไม่ถูกต้อง');
+            }
+          } else {
+            const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
+            if (lines.length < 2) throw new Error('ไฟล์ CSV ไม่มีข้อมูลรายการงาน');
+
+            const headerCols = parseCSVLine(lines[0]).map((h) => h.trim().toLowerCase());
+            const idIdx = headerCols.indexOf('id');
+            const statusIdx = headerCols.indexOf('status');
+            const progressIdx = headerCols.findIndex((h) => h.startsWith('progress'));
+            const ownerIdx = headerCols.indexOf('owner');
+            const targetDateIdx = headerCols.findIndex((h) => h.includes('target') || h.includes('date'));
+            const remarksIdx = headerCols.indexOf('remarks');
+
+            for (let i = 1; i < lines.length; i++) {
+              const cols = parseCSVLine(lines[i]);
+              const rawId = idIdx >= 0 ? Number(cols[idIdx]) : i;
+              incomingList.push({
+                id: rawId,
+                status: statusIdx >= 0 ? cols[statusIdx]?.trim() : undefined,
+                progress: progressIdx >= 0 ? Number(cols[progressIdx]) : undefined,
+                owner: ownerIdx >= 0 ? cols[ownerIdx]?.trim() : undefined,
+                targetDate: targetDateIdx >= 0 ? cols[targetDateIdx]?.trim() : undefined,
+                remarks: remarksIdx >= 0 ? cols[remarksIdx] : undefined,
+              });
+            }
+          }
+
+          tasks = mergeTasksWithDefaults(incomingList);
+
+          saveTasksToLocalCache();
+          updateDashboardKPIsAndCharts();
+          renderTable();
+          if (getApiUrl()) {
+            pushAllTasksToGoogleSheets(tasks);
+          }
+          showToast(`นำเข้าข้อมูลจาก "${file.name}" สำเร็จแล้ว`, 'success');
+        } catch (err) {
+          console.error('Import error:', err);
+          showToast(`ไม่สามารถนำเข้าไฟล์ได้: ${err.message}`, 'error');
+        } finally {
+          event.target.value = '';
+        }
+      };
+
+      reader.onerror = () => {
+        showToast('เกิดข้อผิดพลาดในการอ่านไฟล์', 'error');
+        event.target.value = '';
+      };
+
+      reader.readAsText(file, 'utf-8');
+    }
+
+    /**
+     * Open and close custom reset confirmation modal.
+     */
+    function openResetModal() {
+      const modal = document.getElementById('reset-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeResetModal() {
+      const modal = document.getElementById('reset-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    /**
+     * Open and close Google Apps Script Sync & API Settings modal.
+     */
+    function openApiSettingsModal() {
+      const modal = document.getElementById('api-settings-modal');
+      const input = document.getElementById('api-url-input');
+      const feedback = document.getElementById('api-test-feedback');
+      input.value = getApiUrl();
+      feedback.classList.add('hidden');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeApiSettingsModal() {
+      const modal = document.getElementById('api-settings-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    /**
+     * Show inline status box inside the API Settings modal.
+     */
+    function showApiModalFeedback(message, type = 'info') {
+      const box = document.getElementById('api-test-feedback');
+      box.className = 'px-3.5 py-2.5 rounded-xl text-xs font-medium border';
+      if (type === 'success') {
+        box.classList.add('bg-emerald-50', 'border-emerald-200', 'text-emerald-900');
+      } else if (type === 'error') {
+        box.classList.add('bg-rose-50', 'border-rose-200', 'text-rose-900');
+      } else {
+        box.classList.add('bg-blue-50', 'border-blue-200', 'text-blue-900');
+      }
+      box.textContent = message;
+      box.classList.remove('hidden');
+    }
+
+    /**
+     * Copy Apps Script code to clipboard using reliable fallback.
+     */
+    function copyAppsScriptCode() {
+      try {
+        const tempTextarea = document.createElement('textarea');
+        tempTextarea.value = APPS_SCRIPT_CODE;
+        tempTextarea.style.position = 'fixed';
+        tempTextarea.style.left = '-9999px';
+        document.body.appendChild(tempTextarea);
+        tempTextarea.select();
+        document.execCommand('copy');
+        document.body.removeChild(tempTextarea);
+        showApiModalFeedback('คัดลอกโค้ด Apps Script (Code.gs) ลงใน Clipboard เรียบร้อยแล้ว!', 'success');
+        showToast('คัดลอกโค้ด Apps Script เรียบร้อยแล้ว', 'success');
+      } catch (err) {
+        console.error('Copy error:', err);
+        showApiModalFeedback('ไม่สามารถคัดลอกอัตโนมัติได้ กรุณากดคลิกที่กล่องโค้ดแล้วกด Ctrl+C / Cmd+C', 'error');
+      }
+    }
+
+    /**
+     * Enable or disable 30-second background auto-refresh polling.
+     */
+    function configureAutoRefresh(enabled) {
+      localStorage.setItem(AUTO_REFRESH_STORAGE_KEY, enabled ? '1' : '0');
+      if (autoRefreshTimer) {
+        clearInterval(autoRefreshTimer);
+        autoRefreshTimer = null;
+      }
+      if (enabled) {
+        autoRefreshTimer = setInterval(() => {
+          // Avoid overwriting if user is actively typing inside an input/textarea
+          const activeTag = document.activeElement?.tagName?.toLowerCase();
+          if (activeTag === 'input' || activeTag === 'textarea' || activeTag === 'select') {
+            return;
+          }
+          if (getApiUrl()) {
+            fetchFromGoogleSheets({ silent: true });
+          }
+        }, AUTO_REFRESH_INTERVAL_MS);
+      }
+    }
+
+    /**
+     * Bind all UI event listeners.
+     */
+    function bindEvents() {
+      document.getElementById('search-input').addEventListener('input', renderTable);
+      document.getElementById('filter-module').addEventListener('change', renderTable);
+      document.getElementById('filter-status').addEventListener('change', renderTable);
+
+      document.getElementById('btn-clear-filters').addEventListener('click', () => {
+        document.getElementById('search-input').value = '';
+        document.getElementById('filter-module').value = 'ALL';
+        document.getElementById('filter-status').value = 'ALL';
+        renderTable();
+      });
+
+      // API Sync & Settings modal events
+      document.getElementById('btn-open-api-modal').addEventListener('click', openApiSettingsModal);
+      document.getElementById('close-api-modal-btn').addEventListener('click', closeApiSettingsModal);
+
+      document.getElementById('btn-sync-now').addEventListener('click', () => {
+        if (!getApiUrl()) {
+          openApiSettingsModal();
+          showApiModalFeedback('กรุณาวาง Google Apps Script Web App URL ก่อนกด Sync', 'info');
+          return;
+        }
+        fetchFromGoogleSheets({ silent: false });
+      });
+
+      document.getElementById('toggle-auto-refresh').addEventListener('change', (e) => {
+        const enabled = e.target.checked;
+        configureAutoRefresh(enabled);
+        showToast(
+          enabled
+            ? 'เปิดระบบ Auto-Sync ทุก 30 วินาทีเรียบร้อยแล้ว'
+            : 'ปิดระบบ Auto-Sync แล้ว',
+          'info'
+        );
+      });
+
+      document.getElementById('btn-save-api-url').addEventListener('click', async () => {
+        const urlVal = document.getElementById('api-url-input').value.trim();
+        if (!urlVal) {
+          showApiModalFeedback('กรุณากรอก Google Apps Script Web App URL ก่อนบันทึก', 'error');
+          return;
+        }
+        if (!urlVal.startsWith('https://script.google.com/')) {
+          showApiModalFeedback('URL ควรขึ้นต้นด้วย https://script.google.com/macros/s/.../exec', 'error');
+          return;
+        }
+        localStorage.setItem(API_URL_STORAGE_KEY, urlVal);
+        showApiModalFeedback('บันทึก URL แล้ว กำลังเชื่อมต่อและดึงข้อมูลจาก Google Sheets...', 'info');
+        const ok = await fetchFromGoogleSheets({ silent: false });
+        if (ok) {
+          showApiModalFeedback('เชื่อมต่อและซิงก์ข้อมูลกับ Google Sheets สำเร็จ!', 'success');
+        } else {
+          showApiModalFeedback('ไม่สามารถดึงข้อมูลได้ กรุณาตรวจสอบสิทธิ์ Deploy (Anyone) ของ Apps Script', 'error');
+        }
+      });
+
+      document.getElementById('btn-test-api-url').addEventListener('click', async () => {
+        const urlVal = document.getElementById('api-url-input').value.trim();
+        if (!urlVal) {
+          showApiModalFeedback('กรุณากรอก Web App URL ก่อนทดสอบ', 'error');
+          return;
+        }
+        showApiModalFeedback('กำลังทดสอบการเชื่อมต่อกับ Google Apps Script...', 'info');
+        try {
+          const separator = urlVal.includes('?') ? '&' : '?';
+          const res = await fetch(`${urlVal}${separator}t=${Date.now()}`, { method: 'GET', redirect: 'follow' });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          if (data && data.ok) {
+            const count = Array.isArray(data.tasks) ? data.tasks.length : 0;
+            showApiModalFeedback(`เชื่อมต่อสำเร็จ! พบข้อมูลใน Google Sheets จำนวน ${count} รายการ`, 'success');
+          } else {
+            throw new Error(data?.error || 'Invalid JSON response');
+          }
+        } catch (err) {
+          showApiModalFeedback(`ทดสอบไม่สำเร็จ: ${err.message} (ตรวจสอบว่าเลือก Who has access: Anyone แล้ว)`, 'error');
+        }
+      });
+
+      document.getElementById('btn-pull-sheet-now').addEventListener('click', async () => {
+        const urlVal = document.getElementById('api-url-input').value.trim();
+        if (urlVal) {
+          localStorage.setItem(API_URL_STORAGE_KEY, urlVal);
+        }
+        if (!getApiUrl()) {
+          showApiModalFeedback('กรุณากรอก Web App URL ก่อนดึงข้อมูล', 'error');
+          return;
+        }
+        const ok = await fetchFromGoogleSheets({ silent: false });
+        if (ok) {
+          showApiModalFeedback('ดึงข้อมูลล่าสุดจาก Google Sheets สำเร็จแล้ว!', 'success');
+        }
+      });
+
+      document.getElementById('btn-disconnect-api').addEventListener('click', () => {
+        localStorage.removeItem(API_URL_STORAGE_KEY);
+        document.getElementById('api-url-input').value = '';
+        updateSyncBadge('offline', 'ตัดการเชื่อมต่อแล้ว (ทำงานในโหมด Local)');
+        showApiModalFeedback('ตัดการเชื่อมต่อ API เรียบร้อยแล้ว ระบบจะบันทึกเฉพาะในเบราว์เซอร์นี้', 'info');
+      });
+
+      document.getElementById('btn-copy-apps-script').addEventListener('click', copyAppsScriptCode);
+
+      document.getElementById('btn-export-json').addEventListener('click', exportJSON);
+      document.getElementById('btn-export-csv').addEventListener('click', exportCSV);
+      document.getElementById('import-file-input').addEventListener('change', handleImportFile);
+
+      document.getElementById('btn-reset-data').addEventListener('click', openResetModal);
+      document.getElementById('cancel-reset-btn').addEventListener('click', closeResetModal);
+
+      document.getElementById('confirm-reset-btn').addEventListener('click', async () => {
+        tasks = cloneDefaultTasks();
+        saveTasksToLocalCache();
+        updateDashboardKPIsAndCharts();
+        renderTable();
+        closeResetModal();
+        if (getApiUrl()) {
+          await pushAllTasksToGoogleSheets(tasks);
+        }
+        showToast('รีเซ็ตข้อมูลกลับเป็นค่าเริ่มต้นเรียบร้อยแล้ว', 'info');
+      });
+
+      document.getElementById('toast-close').addEventListener('click', () => {
+        document.getElementById('toast-banner').classList.add('hidden');
+      });
+    }
+
+    // Initialize application on DOM ready
+    document.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('apps-script-code-block').textContent = APPS_SCRIPT_CODE;
+
+      loadTasksFromLocalCache();
+      initCharts();
+      updateDashboardKPIsAndCharts();
+      renderTable();
+      bindEvents();
+
+      // Restore auto-refresh preference (default ON when API URL is present)
+      const savedAutoRefresh = localStorage.getItem(AUTO_REFRESH_STORAGE_KEY);
+      const shouldAutoRefresh = savedAutoRefresh === null ? true : savedAutoRefresh === '1';
+      document.getElementById('toggle-auto-refresh').checked = shouldAutoRefresh;
+      configureAutoRefresh(shouldAutoRefresh);
+
+      // Automatically sync with Google Sheets on load if API URL is configured
+      if (getApiUrl()) {
+        fetchFromGoogleSheets({ silent: true });
+      } else {
+        updateSyncBadge('offline', 'ทำงานในโหมด Local (กด Sync / API Settings เพื่อเชื่อม Sheet)');
+      }
+    });
+  </script>
+</body>
+</html>
